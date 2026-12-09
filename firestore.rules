@@ -1,0 +1,268 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'letruongphu0309@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidCategory(data) {
+      return data.keys().hasAll(['id', 'name', 'slug', 'sortOrder']) &&
+        data.keys().hasOnly(['id', 'name', 'slug', 'description', 'sortOrder']) &&
+        data.id is string && isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 50 &&
+        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 60 && data.slug.matches('^[a-z0-9\\-]+$') &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 200)) &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000;
+    }
+
+    function isValidDish(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'categoryId', 'categoryName', 'price', 'description',
+          'ingredients', 'prepTimeMinutes', 'calories', 'imageUrl',
+          'isAvailable', 'isFeatured', 'ratingAvg', 'ratingCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'categoryId', 'categoryName', 'price', 'originalPrice',
+          'description', 'ingredients', 'prepTimeMinutes', 'calories', 'imageUrl',
+          'isAvailable', 'isFeatured', 'ratingAvg', 'ratingCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.categoryId is string && isValidId(data.categoryId) &&
+        data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 50 &&
+        data.price is number && data.price > 0 && data.price <= 50000000 &&
+        (!('originalPrice' in data) || (data.originalPrice is number && data.originalPrice >= 0 && data.originalPrice <= 50000000)) &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 600 &&
+        data.ingredients is list && data.ingredients.size() <= 12 &&
+        (data.ingredients.size() == 0 || (data.ingredients[0] is string && data.ingredients[0].size() <= 60)) &&
+        data.prepTimeMinutes is number && data.prepTimeMinutes >= 1 && data.prepTimeMinutes <= 240 &&
+        data.calories is number && data.calories >= 0 && data.calories <= 5000 &&
+        data.imageUrl is string && data.imageUrl.size() <= 300 &&
+        data.isAvailable is bool &&
+        data.isFeatured is bool &&
+        data.ratingAvg is number && data.ratingAvg >= 0 && data.ratingAvg <= 5 &&
+        data.ratingCount is number && data.ratingCount >= 0 && data.ratingCount <= 1000000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderCode', 'userId', 'customerName', 'phone', 'shippingAddress', 'notes',
+          'paymentMethod', 'paymentStatus', 'paymentRef', 'orderStatus',
+          'subtotal', 'shippingFee', 'discount', 'promoCode', 'totalAmount',
+          'itemCount', 'firstItemName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'orderCode', 'userId', 'customerName', 'phone', 'shippingAddress', 'notes',
+          'paymentMethod', 'paymentStatus', 'paymentRef', 'orderStatus',
+          'subtotal', 'shippingFee', 'discount', 'promoCode', 'totalAmount',
+          'itemCount', 'firstItemName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.orderCode is string && data.orderCode.size() >= 4 && data.orderCode.size() <= 24 &&
+        data.userId is string && isValidId(data.userId) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+        data.phone is string && data.phone.size() >= 8 && data.phone.size() <= 20 &&
+        data.shippingAddress is string && data.shippingAddress.size() >= 5 && data.shippingAddress.size() <= 300 &&
+        data.notes is string && data.notes.size() <= 400 &&
+        data.paymentMethod in ['vnpay_qr', 'momo', 'card', 'cod'] &&
+        data.paymentStatus in ['unpaid', 'paid', 'refunded'] &&
+        data.paymentRef is string && data.paymentRef.size() <= 64 &&
+        data.orderStatus in ['pending', 'confirmed', 'preparing', 'delivering', 'completed', 'cancelled'] &&
+        data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 500000000 &&
+        data.shippingFee is number && data.shippingFee >= 0 && data.shippingFee <= 1000000 &&
+        data.discount is number && data.discount >= 0 && data.discount <= 500000000 &&
+        data.promoCode is string && data.promoCode.size() <= 32 &&
+        data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 500000000 &&
+        data.itemCount is number && data.itemCount >= 1 && data.itemCount <= 100 &&
+        data.firstItemName is string && data.firstItemName.size() >= 1 && data.firstItemName.size() <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrderItem(data) {
+      return data.keys().hasAll(['dishId', 'dishName', 'imageUrl', 'unitPrice', 'quantity', 'note']) &&
+        data.keys().hasOnly(['dishId', 'dishName', 'imageUrl', 'unitPrice', 'quantity', 'note']) &&
+        data.dishId is string && isValidId(data.dishId) &&
+        data.dishName is string && data.dishName.size() >= 1 && data.dishName.size() <= 100 &&
+        data.imageUrl is string && data.imageUrl.size() <= 300 &&
+        data.unitPrice is number && data.unitPrice > 0 && data.unitPrice <= 50000000 &&
+        data.quantity is number && data.quantity >= 1 && data.quantity <= 99 &&
+        data.note is string && data.note.size() <= 150;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['dishId', 'dishName', 'userId', 'userName', 'rating', 'comment', 'orderId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['dishId', 'dishName', 'userId', 'userName', 'rating', 'comment', 'orderId', 'createdAt', 'updatedAt']) &&
+        data.dishId is string && isValidId(data.dishId) &&
+        data.dishName is string && data.dishName.size() >= 1 && data.dishName.size() <= 100 &&
+        data.userId is string && isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80 &&
+        data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+        data.comment is string && data.comment.size() >= 3 && data.comment.size() <= 500 &&
+        data.orderId is string && data.orderId.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateProfile(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'phone', 'defaultAddress', 'email', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'fullName', 'phone', 'defaultAddress', 'email', 'updatedAt']) &&
+        data.uid is string && isValidId(data.uid) &&
+        data.fullName is string && data.fullName.size() <= 100 &&
+        data.phone is string && data.phone.size() <= 20 &&
+        data.defaultAddress is string && data.defaultAddress.size() <= 300 &&
+        data.email is string && data.email.size() <= 120 &&
+        data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Match Blocks
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming()) && incoming().id == categoryId;
+      allow update: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming()) && incoming().id == existing().id;
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    match /dishes/{dishId} {
+      allow get: if isValidId(dishId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(dishId) && isValidDish(incoming()) &&
+        incoming().id == dishId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/categories/$(incoming().categoryId));
+      allow update: if isVerifiedUser() && isValidId(dishId) && isValidDish(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['ratingAvg', 'ratingCount', 'updatedAt']) &&
+            existsAfter(/databases/$(database)/documents/reviews/$(dishId + '_' + request.auth.uid))
+          )
+        );
+      allow delete: if isAdmin() && isValidId(dishId);
+    }
+
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(orderId) && isValidOrder(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().orderStatus == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(orderId) && isValidOrder(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid &&
+            existing().orderStatus == 'pending' &&
+            incoming().orderStatus == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(orderId);
+
+      match /items/{itemId} {
+        allow get: if isValidId(orderId) && isValidId(itemId) && (
+          isAdmin() ||
+          (isSignedIn() && get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid)
+        );
+        allow list: if isValidId(orderId) && (
+          isAdmin() ||
+          (isSignedIn() && get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid)
+        );
+        allow create: if isVerifiedUser() && isValidId(orderId) && isValidId(itemId) &&
+          isValidOrderItem(incoming()) &&
+          getAfter(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid;
+        allow update: if isAdmin() && isValidId(orderId) && isValidId(itemId) && isValidOrderItem(incoming());
+        allow delete: if isAdmin() && isValidId(orderId) && isValidId(itemId);
+      }
+    }
+
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if true;
+      allow create: if isVerifiedUser() && isValidId(reviewId) && isValidReview(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        reviewId == incoming().dishId + '_' + request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/dishes/$(incoming().dishId));
+      allow update: if isVerifiedUser() && isValidId(reviewId) && isValidReview(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().dishId == existing().dishId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'comment', 'userName', 'orderId', 'updatedAt']);
+      allow delete: if isValidId(reviewId) && (isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid));
+    }
+
+    match /users/{userId}/private/{docId} {
+      allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+      allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(userId) && isValidId(docId) &&
+        isValidUserPrivateProfile(incoming()) &&
+        isOwner(userId) &&
+        incoming().uid == userId &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(userId) && isValidId(docId) &&
+        isValidUserPrivateProfile(incoming()) &&
+        isOwner(userId) &&
+        incoming().uid == existing().uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Connection check path
+    match /test/connection {
+      allow get: if true;
+    }
+  }
+}

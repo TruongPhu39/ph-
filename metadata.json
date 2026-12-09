@@ -1,0 +1,8 @@
+{
+  "name": "Remix Bếp Mộc — Đặt Món Ăn \u0026 Ẩm Thực Thủ Công",
+  "description": "Nền tảng đặt đồ ăn trực tuyến hiện đại với thực đơn tuyển chọn, giỏ hàng thông minh, cổng thanh toán đa phương thức, quản lý đơn hàng và đánh giá món ăn.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
